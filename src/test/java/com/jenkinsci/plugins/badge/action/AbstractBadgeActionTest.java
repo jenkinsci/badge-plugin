@@ -131,6 +131,10 @@ abstract class AbstractBadgeActionTest {
         action.setIcon("blue.gif");
         assertThat(action.getIcon(), is(Jenkins.RESOURCE_PATH + "/images/16x16/blue.gif"));
 
+        // core resource in svgs
+        action.setIcon("gear.svg");
+        assertThat(action.getIcon(), is(Jenkins.RESOURCE_PATH + "/images/svgs/gear.svg"));
+
         // backwards compatible replacement for old SVGs
         action.setIcon("accept.svg");
         assertThat(action.getIcon(), is(Ionicons.getIconClassName("checkmark-circle-outline")));
