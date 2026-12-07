@@ -39,6 +39,14 @@ Legacy version that was originally forked from the https://plugins.jenkins.io/gr
 
 == Usage
 
+=== Content Security Policy (CSP)
+
+When CSP enforcement is enabled in Jenkins 2.539 or newer, externally hosted images used as badge or summary icons may
+be blocked by the browser. The Badge Plugin does not automatically add their hosts to Jenkins' CSP allowlist. If you
+choose to use remote icons, an administrator must allow the required image source in the Jenkins CSP configuration.
+See the Jenkins
+https://www.jenkins.io/doc/book/security/csp/[Content Security Policy documentation] for details.
+
 === Badges
 
 image::images/badge.png[Badge,height="250",align="center"]

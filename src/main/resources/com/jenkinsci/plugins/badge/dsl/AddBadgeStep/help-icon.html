@@ -24,6 +24,12 @@
     </p>
 
     <p>
+        When CSP enforcement is enabled in Jenkins 2.539 or newer, remote icons may be blocked. The Badge Plugin does not
+        automatically allow their hosts in CSP; an administrator must allow the required image source. See the Jenkins
+        <a href="https://www.jenkins.io/doc/book/security/csp/">Content Security Policy documentation</a>.
+    </p>
+
+    <p>
         The plugin also supports the <a href="https://github.com/jenkinsci/jenkins/tree/master/war/src/main/webapp/images/16x16">16x16 icons</a> as well as the <a href="https://github.com/jenkinsci/jenkins/tree/master/war/src/main/webapp/images/svgs">SVG icons</a> that are offered by Jenkins.
         For example, the following are all valid references to icons included by Jenkins:
         <ul>
