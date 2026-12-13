@@ -9,6 +9,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 
 import com.jenkinsci.plugins.badge.tab.SummaryTab;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -36,7 +37,7 @@ class UITest {
     // which differs between the classic and the new job page and between core versions
     // TODO can be removed after baseline is above https://github.com/jenkinsci/jenkins/pull/27447
     private static final String LEGACY_BUILD_ENTRY = "#jenkins-builds .app-builds-container__item__inner__controls";
-    private static final String BUILD_ENTRY = LEGACY_BUILD_ENTRY + ", #jenkins-build-history .app-temporary-list__item";
+    private static final String BUILD_ENTRY = LEGACY_BUILD_ENTRY + ", #jenkins-build-history .jenkins-item-list__item";
     private static final String BADGE_WITH_LINK = "#jenkins-builds a[href='https://jenkins.io']";
     private static final String BADGE_WITHOUT_LINK = "#jenkins-builds span[data-text]";
 
@@ -253,9 +254,9 @@ class UITest {
             try (JenkinsRule.WebClient webClient = r.createWebClient()) {
                 HtmlPage overview = webClient.getPage(job.getLastBuild());
 
-                assertThat(overview.getElementsByTagName("tr"), hasSize(2));
+                assertThat(summaries(overview), hasSize(1));
 
-                DomElement summary = overview.getElementsByTagName("tr").get(0);
+                DomElement summary = summaries(overview).get(0);
                 DomElement icon = summary.getFirstElementChild().getFirstElementChild();
                 DomElement link = summary.getLastElementChild().getFirstElementChild();
                 DomElement text = link.getFirstElementChild();
@@ -281,9 +282,9 @@ class UITest {
             try (JenkinsRule.WebClient webClient = r.createWebClient()) {
                 HtmlPage overview = webClient.getPage(job.getLastBuild());
 
-                assertThat(overview.getElementsByTagName("tr"), hasSize(2));
+                assertThat(summaries(overview), hasSize(1));
 
-                DomElement summary = overview.getElementsByTagName("tr").get(0);
+                DomElement summary = summaries(overview).get(0);
                 DomElement icon = summary.getFirstElementChild().getFirstElementChild();
                 DomElement text = summary.getLastElementChild().getFirstElementChild();
 
@@ -305,9 +306,9 @@ class UITest {
             try (JenkinsRule.WebClient webClient = r.createWebClient()) {
                 HtmlPage overview = webClient.getPage(job.getLastBuild());
 
-                assertThat(overview.getElementsByTagName("tr"), hasSize(2));
+                assertThat(summaries(overview), hasSize(1));
 
-                DomElement summary = overview.getElementsByTagName("tr").get(0);
+                DomElement summary = summaries(overview).get(0);
                 DomElement icon = summary.getFirstElementChild().getFirstElementChild();
                 DomElement text = summary.getLastElementChild().getFirstElementChild();
 
@@ -329,9 +330,9 @@ class UITest {
             try (JenkinsRule.WebClient webClient = r.createWebClient()) {
                 HtmlPage overview = webClient.getPage(job.getLastBuild());
 
-                assertThat(overview.getElementsByTagName("tr"), hasSize(2));
+                assertThat(summaries(overview), hasSize(1));
 
-                DomElement summary = overview.getElementsByTagName("tr").get(0);
+                DomElement summary = summaries(overview).get(0);
                 DomElement icon = summary.getFirstElementChild().getFirstElementChild();
                 DomElement link = summary.getLastElementChild().getFirstElementChild();
                 DomElement text = link.getFirstElementChild();
@@ -358,9 +359,9 @@ class UITest {
             try (JenkinsRule.WebClient webClient = r.createWebClient()) {
                 HtmlPage overview = webClient.getPage(job.getLastBuild());
 
-                assertThat(overview.getElementsByTagName("tr"), hasSize(2));
+                assertThat(summaries(overview), hasSize(1));
 
-                DomElement summary = overview.getElementsByTagName("tr").get(0);
+                DomElement summary = summaries(overview).get(0);
                 DomElement icon = summary.getFirstElementChild().getFirstElementChild();
                 DomElement text = summary.getLastElementChild().getFirstElementChild();
 
@@ -391,7 +392,7 @@ class UITest {
             try (JenkinsRule.WebClient webClient = r.createWebClient()) {
                 HtmlPage overview = webClient.getPage(job.getLastBuild());
 
-                assertThat(overview.getElementsByTagName("tr"), hasSize(1));
+                assertThat(summaries(overview), empty());
             }
         }
     }
@@ -554,6 +555,13 @@ class UITest {
                 assertThat(link.getAttribute("target"), is(step.getTarget()));
             }
         }
+    }
+
+    private static List<DomElement> summaries(HtmlPage page) {
+        return page.querySelectorAll("tr.app-summary").stream()
+                .map(DomElement.class::cast)
+                .filter(row -> row.getLastElementChild().getFirstElementChild() != null)
+                .toList();
     }
 
     private static WorkflowJob runJob(AbstractAddBadgeStep addStep, AbstractRemoveBadgesStep removeStep)
