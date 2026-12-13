@@ -37,7 +37,7 @@ class UITest {
     // which differs between the classic and the new job page and between core versions
     // TODO can be removed after baseline is above https://github.com/jenkinsci/jenkins/pull/27447
     private static final String LEGACY_BUILD_ENTRY = "#jenkins-builds .app-builds-container__item__inner__controls";
-    private static final String BUILD_ENTRY = LEGACY_BUILD_ENTRY + ", #jenkins-build-history .app-temporary-list__item";
+    private static final String BUILD_ENTRY = LEGACY_BUILD_ENTRY + ", #jenkins-build-history .jenkins-item-list__item";
     private static final String BADGE_WITH_LINK = "#jenkins-builds a[href='https://jenkins.io']";
     private static final String BADGE_WITHOUT_LINK = "#jenkins-builds span[data-text]";
 
