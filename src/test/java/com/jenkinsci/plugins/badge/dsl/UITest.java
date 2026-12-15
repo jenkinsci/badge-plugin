@@ -4,9 +4,9 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.blankString;
 import static org.hamcrest.Matchers.empty;
-import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.jenkinsci.plugins.badge.tab.SummaryTab;
 import java.util.List;
@@ -14,10 +14,8 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import jenkins.model.Jenkins;
+import jenkins.model.experimentalflags.UserExperimentalFlag;
 import org.htmlunit.html.DomElement;
-import org.htmlunit.html.DomNode;
-import org.htmlunit.html.DomNodeList;
-import org.htmlunit.html.HtmlDivision;
 import org.htmlunit.html.HtmlPage;
 import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
 import org.jenkinsci.plugins.workflow.job.WorkflowJob;
@@ -25,9 +23,7 @@ import org.jenkinsci.plugins.workflow.job.WorkflowRun;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.RegisterExtension;
 import org.jvnet.hudson.test.JenkinsRule;
-import org.jvnet.hudson.test.junit.jupiter.FlagExtension;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
 @WithJenkins
@@ -40,6 +36,7 @@ class UITest {
     private static final String BUILD_ENTRY = LEGACY_BUILD_ENTRY + ", #jenkins-build-history .jenkins-item-list__item";
     private static final String BADGE_WITH_LINK = "#jenkins-builds a[href='https://jenkins.io']";
     private static final String BADGE_WITHOUT_LINK = "#jenkins-builds span[data-text]";
+    private static final String RUN_BADGE_WITH_LINK = "#main-panel .jenkins-details a[href='https://jenkins.io']";
 
     private static JenkinsRule r;
 
@@ -67,6 +64,40 @@ class UITest {
                 HtmlPage overview = webClient.getPage(job);
                 DomElement badge = await().atMost(5, TimeUnit.SECONDS)
                         .until(() -> overview.querySelector(BADGE_WITH_LINK), Objects::nonNull);
+                DomElement icon = badge.getLastElementChild();
+
+                assertThat(badge.getTagName(), is("a"));
+                assertThat(icon.getTagName(), is("svg"));
+
+                assertThat(icon.getAttribute("data-html-tooltip"), is(step.getText()));
+                assertThat(badge.getAttribute("class"), is(step.getCssClass()));
+                assertThat(icon.getAttribute("class"), is("icon-sm"));
+                assertThat(badge.getAttribute("style"), is(step.getStyle()));
+                assertThat(badge.getAttribute("href"), is(step.getLink()));
+                assertThat(badge.getAttribute("target"), is(step.getTarget()));
+                // copy to clipboard should not be enabled
+                assertThat(badge.hasAttribute("data-text"), is(false));
+            }
+        }
+
+        @Test
+        void iconWithLinkOnBuildPage() throws Exception {
+            // Only the new build page shows badges
+            assumeTrue(isNewBuildPage());
+            AddBadgeStep step = new AddBadgeStep(
+                    null,
+                    "symbol-rocket plugin-ionicons-api",
+                    "Test Text",
+                    "Test Class",
+                    "Test Style",
+                    "https://jenkins.io",
+                    "_blank");
+            WorkflowJob job = runJob(step, null);
+
+            try (JenkinsRule.WebClient webClient = r.createWebClient()) {
+                HtmlPage overview = webClient.getPage(job.getLastBuild());
+                DomElement badge = await().atMost(5, TimeUnit.SECONDS)
+                        .until(() -> overview.querySelector(RUN_BADGE_WITH_LINK), Objects::nonNull);
                 DomElement icon = badge.getLastElementChild();
 
                 assertThat(badge.getTagName(), is("a"));
@@ -251,25 +282,28 @@ class UITest {
                     "_blank");
             WorkflowJob job = runJob(step, null);
 
+            WorkflowRun run = job.getLastBuild();
+            SummaryTab summaryTab = new SummaryTab(run);
+
             try (JenkinsRule.WebClient webClient = r.createWebClient()) {
-                HtmlPage overview = webClient.getPage(job.getLastBuild());
+                for (HtmlPage page : List.of(webClient.getPage(run), webClient.getPage(run, summaryTab.getUrlName()))) {
+                    assertThat(summaries(page), hasSize(1));
 
-                assertThat(summaries(overview), hasSize(1));
+                    DomElement summary = summaries(page).get(0);
+                    DomElement icon = summary.getFirstElementChild().getFirstElementChild();
+                    DomElement link = summary.getLastElementChild().getFirstElementChild();
+                    DomElement text = link.getFirstElementChild();
 
-                DomElement summary = summaries(overview).get(0);
-                DomElement icon = summary.getFirstElementChild().getFirstElementChild();
-                DomElement link = summary.getLastElementChild().getFirstElementChild();
-                DomElement text = link.getFirstElementChild();
+                    assertThat(icon.getTagName(), is("svg"));
+                    assertThat(link.getTagName(), is("a"));
+                    assertThat(text.getTagName(), is("span"));
 
-                assertThat(icon.getTagName(), is("svg"));
-                assertThat(link.getTagName(), is("a"));
-                assertThat(text.getTagName(), is("span"));
-
-                assertThat(text.getTextContent(), is(step.getText()));
-                assertThat(link.getAttribute("class"), is(step.getCssClass()));
-                assertThat(link.getAttribute("style"), is(step.getStyle()));
-                assertThat(link.getAttribute("href"), is(step.getLink()));
-                assertThat(link.getAttribute("target"), is(step.getTarget()));
+                    assertThat(text.getTextContent(), is(step.getText()));
+                    assertThat(link.getAttribute("class"), is(step.getCssClass()));
+                    assertThat(link.getAttribute("style"), is(step.getStyle()));
+                    assertThat(link.getAttribute("href"), is(step.getLink()));
+                    assertThat(link.getAttribute("target"), is(step.getTarget()));
+                }
             }
         }
 
@@ -397,164 +431,9 @@ class UITest {
         }
     }
 
-    @Nested
-    class Experimental {
-
-        @SuppressWarnings("unused")
-        @RegisterExtension
-        private final FlagExtension<String> newJobPage =
-                FlagExtension.systemProperty("new-job-page.flag.defaultValue", "true");
-
-        @SuppressWarnings("unused")
-        @RegisterExtension
-        private final FlagExtension<String> newBuildPage =
-                FlagExtension.systemProperty("new-build-page.flag.defaultValue", "true");
-
-        @Test
-        void badge() throws Exception {
-            AddBadgeStep step = new AddBadgeStep(
-                    null,
-                    "symbol-rocket plugin-ionicons-api",
-                    "Test Text",
-                    "Test Class",
-                    "Test Style",
-                    "https://jenkins.io",
-                    "_blank");
-            WorkflowJob job = runJob(step, null);
-            WorkflowRun run = job.getLastBuild();
-
-            // new job page
-            try (JenkinsRule.WebClient webClient = r.createWebClient()) {
-                HtmlPage overview = webClient.getPage(job);
-                DomElement badge = await().atMost(5, TimeUnit.SECONDS)
-                        .until(() -> overview.querySelector(BADGE_WITH_LINK), Objects::nonNull);
-                DomElement icon = badge.getLastElementChild();
-
-                assertThat(badge.getTagName(), is("a"));
-                assertThat(icon.getTagName(), is("svg"));
-
-                assertThat(icon.getAttribute("data-html-tooltip"), is(step.getText()));
-                assertThat(badge.getAttribute("class"), is(step.getCssClass()));
-                assertThat(icon.getAttribute("class"), is("icon-sm"));
-                assertThat(badge.getAttribute("style"), is(step.getStyle()));
-                assertThat(badge.getAttribute("href"), is(step.getLink()));
-                assertThat(badge.getAttribute("target"), is(step.getTarget()));
-                // copy to clipboard should not be enabled
-                assertThat(badge.hasAttribute("data-text"), is(false));
-            }
-
-            // new build page
-            try (JenkinsRule.WebClient webClient = r.createWebClient()) {
-                HtmlPage overview = webClient.getPage(run);
-                DomElement badge = await().atMost(5, TimeUnit.SECONDS)
-                        .until(
-                                () -> overview.querySelector(
-                                        "#main-panel div.app-build-content div.jenkins-app-bar div.jenkins-app-bar__controls div.jenkins-details a"),
-                                Objects::nonNull);
-                DomElement icon = badge.getLastElementChild();
-
-                assertThat(badge.getTagName(), is("a"));
-                assertThat(icon.getTagName(), is("svg"));
-
-                assertThat(icon.getAttribute("data-html-tooltip"), is(step.getText()));
-                assertThat(badge.getAttribute("class"), is(step.getCssClass()));
-                assertThat(icon.getAttribute("class"), is("icon-sm"));
-                assertThat(badge.getAttribute("style"), is(step.getStyle()));
-                assertThat(badge.getAttribute("href"), is(step.getLink()));
-                assertThat(badge.getAttribute("target"), is(step.getTarget()));
-                // copy to clipboard should not be enabled
-                assertThat(badge.hasAttribute("data-text"), is(false));
-            }
-        }
-
-        @Test
-        void summary() throws Exception {
-            AddSummaryStep step = new AddSummaryStep(
-                    null,
-                    "symbol-rocket plugin-ionicons-api",
-                    "Test Text",
-                    "Test Class",
-                    "Test Style",
-                    "https://jenkins.io",
-                    "_blank");
-            WorkflowJob job = runJob(step, null);
-            WorkflowRun run = job.getLastBuild();
-            SummaryTab summaryTab = new SummaryTab(run);
-
-            try (JenkinsRule.WebClient webClient = r.createWebClient()) {
-                HtmlPage overview = webClient.getPage(run);
-
-                // widget
-                DomNodeList<DomNode> widget = await().atMost(5, TimeUnit.SECONDS)
-                        .until(
-                                () -> overview.querySelector(
-                                                "#main-panel div.app-build-content div.app-build__grid div.jenkins-card")
-                                        .getNextSibling()
-                                        .getChildNodes(),
-                                Objects::nonNull);
-                DomNode widgetTitle = widget.get(0).getFirstChild();
-                assertThat(widgetTitle.getTextContent().trim(), is(summaryTab.getDisplayName()));
-                assertThat(
-                        widgetTitle.getAttributes().getNamedItem("href").getNodeValue(), is(summaryTab.getUrlName()));
-
-                DomElement widgetSummary = ((HtmlDivision) widget.get(1).getFirstChild())
-                        .getElementsByTagName("tr")
-                        .get(0);
-                DomElement icon = widgetSummary.getFirstElementChild().getFirstElementChild();
-                DomElement link = widgetSummary.getLastElementChild().getFirstElementChild();
-                DomElement text = link.getFirstElementChild();
-
-                assertThat(icon.getTagName(), is("svg"));
-                assertThat(link.getTagName(), is("a"));
-                assertThat(text.getTagName(), is("span"));
-
-                assertThat(text.getTextContent(), is(step.getText()));
-                assertThat(link.getAttribute("class"), is(step.getCssClass()));
-                assertThat(link.getAttribute("style"), is(step.getStyle()));
-                assertThat(link.getAttribute("href"), is(step.getLink()));
-                assertThat(link.getAttribute("target"), is(step.getTarget()));
-
-                // tab
-                DomElement tabs = await().atMost(5, TimeUnit.SECONDS)
-                        .until(
-                                () -> overview.querySelector(
-                                        "#main-panel div.app-build-bar div.app-build-bar__tabs > div"),
-                                Objects::nonNull);
-
-                assertThat(tabs.getElementsByTagName("a"), hasSize(3));
-
-                DomElement tabButton = tabs.getElementsByTagName("a").get(2);
-                assertThat(tabButton.getTextContent().trim(), is(summaryTab.getDisplayName()));
-                assertThat(tabButton.getAttribute("href"), endsWith("/" + run.getUrl() + summaryTab.getUrlName()));
-                assertThat(tabButton.getFirstElementChild().getTagName(), is("svg"));
-
-                HtmlPage tab = tabButton.click();
-                DomElement tabTitle = await().atMost(5, TimeUnit.SECONDS)
-                        .until(
-                                () -> tab.querySelector(
-                                        "#main-panel div.app-build-content div.jenkins-app-bar div.jenkins-app-bar__content h2"),
-                                Objects::nonNull);
-                assertThat(tabTitle.getTextContent().trim(), is(summaryTab.getDisplayName()));
-
-                DomElement tabSummary = await().atMost(5, TimeUnit.SECONDS)
-                        .until(
-                                () -> tab.querySelector("#main-panel div.app-build-content div table tbody tr"),
-                                Objects::nonNull);
-                icon = tabSummary.getFirstElementChild().getFirstElementChild();
-                link = tabSummary.getLastElementChild().getFirstElementChild();
-                text = link.getFirstElementChild();
-
-                assertThat(icon.getTagName(), is("svg"));
-                assertThat(link.getTagName(), is("a"));
-                assertThat(text.getTagName(), is("span"));
-
-                assertThat(text.getTextContent(), is(step.getText()));
-                assertThat(link.getAttribute("class"), is(step.getCssClass()));
-                assertThat(link.getAttribute("style"), is(step.getStyle()));
-                assertThat(link.getAttribute("href"), is(step.getLink()));
-                assertThat(link.getAttribute("target"), is(step.getTarget()));
-            }
-        }
+    private static boolean isNewBuildPage() {
+        return Boolean.TRUE.equals(UserExperimentalFlag.getFlagValueForCurrentUser(
+                "jenkins.model.experimentalflags.NewBuildPageUserExperimentalFlag"));
     }
 
     private static List<DomElement> summaries(HtmlPage page) {
