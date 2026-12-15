@@ -518,7 +518,7 @@ class UITest {
                 DomElement tabs = await().atMost(5, TimeUnit.SECONDS)
                         .until(
                                 () -> overview.querySelector(
-                                        "#main-panel div.app-build-bar div.app-build-bar__tabs div.app-build-tabs"),
+                                        "#main-panel div.app-build-bar div.app-build-bar__tabs > div"),
                                 Objects::nonNull);
 
                 assertThat(tabs.getElementsByTagName("a"), hasSize(3));
